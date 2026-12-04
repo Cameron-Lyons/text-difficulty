@@ -15,8 +15,8 @@ X = df.drop(columns=["label"])
 y = df["label"]
 
 X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.1, random_state=0)
-X_train["clean_text"] = X_train["original_text"].str.replace("[^\w\s]", "", regex=True)
-X_train["clean_text"] = X_train["clean_text"].str.replace("\s+", " ", regex=True)
+X_train["clean_text"] = X_train["original_text"].str.replace(r"[^\w\s]", "", regex=True)
+X_train["clean_text"] = X_train["clean_text"].str.replace(r"\s+", " ", regex=True)
 
 X_train["flesch"] = X_train["clean_text"].apply(textstat.flesch_reading_ease)
 X_train["flesch_kincaid"] = X_train["clean_text"].apply(textstat.flesch_kincaid_grade)
@@ -28,6 +28,9 @@ X_train["dale_chall"] = X_train["clean_text"].apply(textstat.dale_chall_readabil
 X_train["spache"] = X_train["clean_text"].apply(textstat.spache_readability)
 X_train["difficult_words"] = X_train["clean_text"].apply(textstat.difficult_words)
 
+X_test["clean_text"] = X_test["original_text"].str.replace(r"[^\w\s]", "", regex=True)
+X_test["clean_text"] = X_test["clean_text"].str.replace(r"\s+", " ", regex=True)
+
 X_test["flesch"] = X_test["clean_text"].apply(textstat.flesch_reading_ease)
 X_test["flesch_kincaid"] = X_test["clean_text"].apply(textstat.flesch_kincaid_grade)
 X_test["gunning_fog"] = X_test["clean_text"].apply(textstat.gunning_fog)
@@ -36,7 +39,7 @@ X_test["coleman_liau"] = X_test["clean_text"].apply(textstat.coleman_liau_index)
 X_test["linsear_write"] = X_test["clean_text"].apply(textstat.linsear_write_formula)
 X_test["dale_chall"] = X_test["clean_text"].apply(textstat.dale_chall_readability_score)
 X_test["spache"] = X_test["clean_text"].apply(textstat.spache_readability)
-X_test["difficult_words"] = X_train["clean_text"].apply(textstat.difficult_words)
+X_test["difficult_words"] = X_test["clean_text"].apply(textstat.difficult_words)
 
 X_train['char_count'] = X_train['clean_text'].apply(len)
 X_train['word_count'] = X_train['clean_text'].apply(lambda x: len(x.split()))
