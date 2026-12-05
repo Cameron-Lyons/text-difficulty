@@ -199,19 +199,18 @@ def other_tags(input_df, tag_label, return_scores = None):
     l_duration = time.time() - l_start
     print('LDA clustering: {:.2f} seconds'.format(l_duration), flush=True)
     print(lda_cluster.shape)
-    lda_ss = silhouette_score(X, lda_cluster, sample_size=10000)  #Depending on speed, may need to change sample size
+    lda_ss = silhouette_score(X, lda_cluster, sample_size=10000)
     print('Lda score: {:.4f}'.format(lda_ss), flush=True)
     method.append('LDA')
     method_scores.append(lda_ss)
     
-    #DBSCAN
     l_start = time.time()
     db_clustering = DBSCAN(eps=3, min_samples=2).fit(X)
     l_duration = time.time() - l_start
     print('DBSCAN: {:.2f} seconds'.format(l_duration), flush=True)
     
     num_clusters = len(list(set(db_clustering.labels_)))
-    db_ss = silhouette_score(X, db_clustering.labels_, sample_size=10000)  #Depending on speed, may need to change sample size
+    db_ss = silhouette_score(X, db_clustering.labels_, sample_size=10000)
     
     
     print('DBSCAN score: {:.4f}'.format(db_ss), flush=True)
@@ -221,17 +220,14 @@ def other_tags(input_df, tag_label, return_scores = None):
     
     index_range = np.arange(0,X.shape[0],1000)
     
-    #BIRCH
     l_start = time.time()
     brc = Birch(n_clusters=None)
     for index,val in enumerate(index_range):
-        #print('Birch Current index: '+str(index))
-        #l_start = time.time()
         if index+1 >= len(index_range):
             brc = brc.partial_fit(X[val:X.shape[0],:])
         else:
             brc = brc.partial_fit(X[val:index_range[index+1],:])
-        #l_duration = time.time() - l_start
+
     
     l_duration = time.time() - l_start
     print('BIRCH fit: {:.2f} seconds'.format(l_duration), flush=True)
@@ -243,7 +239,7 @@ def other_tags(input_df, tag_label, return_scores = None):
     print('BIRCH predict: {:.2f} seconds'.format(l_duration), flush=True)
     print("Birch number of clusters: " +str(num_clusters))
     
-    birch_ss = silhouette_score(X, brc_labels, sample_size=10000)  #Depending on speed, may need to change sample size
+    birch_ss = silhouette_score(X, brc_labels, sample_size=10000)
     print('Birch score: {:.4f}'.format(birch_ss), flush=True)
     
     method.append('BIRCH')
@@ -303,7 +299,7 @@ def k_means_tags(input_df, tag_label, return_scores = None):
         l_duration = time.time() - l_start
         print('Kmeans predict: {:.2f} seconds'.format(l_duration), flush=True)
 
-        kmeans_ss = silhouette_score(X, kmeans_labels, sample_size=10000)  #Depending on speed, may need to change sample size
+        kmeans_ss = silhouette_score(X, kmeans_labels, sample_size=10000)
         print('Kmeans score: {:.4f}'.format(kmeans_ss), flush=True)
         print("Number of clusters: " +str(el))
         
