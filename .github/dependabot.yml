@@ -3,4 +3,11 @@ updates:
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
-      interval: "weekly"
+      # Monthly is enough; we pin Actions to major tags and ignore patches.
+      interval: "monthly"
+    ignore:
+      # Past mistake: Dependabot rewrote @v4 -> @v4.37.3 and then opened
+      # nearly every weekly PR as a codeql-action patch bump (#1–#14).
+      - dependency-name: "*"
+        update-types:
+          - "version-update:semver-patch"
