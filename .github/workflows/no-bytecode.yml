@@ -1,0 +1,26 @@
+name: No tracked bytecode
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+jobs:
+  check:
+    name: Fail if __pycache__ or *.pyc is tracked
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Reject tracked Python bytecode
+        run: |
+          set -euo pipefail
+          tracked="$(git ls-files -z -- '__pycache__/*' '*.pyc' '*.pyo' | tr '\0' '\n' || true)"
+          if [ -n "$tracked" ]; then
+            echo "::error::Tracked Python bytecode found. Remove it with:"
+            echo "  git rm -r --cached __pycache__ && ensure .gitignore ignores __pycache__/ and *.py[cod]"
+            echo "Offending paths:"
+            printf '%s\n' "$tracked"
+            exit 1
+          fi
+          echo "OK: no tracked Python bytecode."
