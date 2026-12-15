@@ -15,39 +15,35 @@ X = df.drop(columns=["label"])
 y = df["label"]
 
 X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.1, random_state=0)
-X_train["clean_text"] = X_train["original_text"].str.replace(r"[^\w\s]", "", regex=True)
-X_train["clean_text"] = X_train["clean_text"].str.replace(r"\s+", " ", regex=True)
 
-X_train["flesch"] = X_train["clean_text"].apply(textstat.flesch_reading_ease)
-X_train["flesch_kincaid"] = X_train["clean_text"].apply(textstat.flesch_kincaid_grade)
-X_train["gunning_fog"] = X_train["clean_text"].apply(textstat.gunning_fog)
-X_train["readability"] = X_train["clean_text"].apply(textstat.automated_readability_index)
-X_train["coleman_liau"] = X_train["clean_text"].apply(textstat.coleman_liau_index)
-X_train["linsear_write"] = X_train["clean_text"].apply(textstat.linsear_write_formula)
-X_train["dale_chall"] = X_train["clean_text"].apply(textstat.dale_chall_readability_score)
-X_train["spache"] = X_train["clean_text"].apply(textstat.spache_readability)
-X_train["difficult_words"] = X_train["clean_text"].apply(textstat.difficult_words)
+READABILITY_METRICS = (
+    ("flesch", textstat.flesch_reading_ease),
+    ("flesch_kincaid", textstat.flesch_kincaid_grade),
+    ("gunning_fog", textstat.gunning_fog),
+    ("readability", textstat.automated_readability_index),
+    ("coleman_liau", textstat.coleman_liau_index),
+    ("linsear_write", textstat.linsear_write_formula),
+    ("dale_chall", textstat.dale_chall_readability_score),
+    ("spache", textstat.spache_readability),
+    ("difficult_words", textstat.difficult_words),
+)
 
-X_test["clean_text"] = X_test["original_text"].str.replace(r"[^\w\s]", "", regex=True)
-X_test["clean_text"] = X_test["clean_text"].str.replace(r"\s+", " ", regex=True)
 
-X_test["flesch"] = X_test["clean_text"].apply(textstat.flesch_reading_ease)
-X_test["flesch_kincaid"] = X_test["clean_text"].apply(textstat.flesch_kincaid_grade)
-X_test["gunning_fog"] = X_test["clean_text"].apply(textstat.gunning_fog)
-X_test["readability"] = X_test["clean_text"].apply(textstat.automated_readability_index)
-X_test["coleman_liau"] = X_test["clean_text"].apply(textstat.coleman_liau_index)
-X_test["linsear_write"] = X_test["clean_text"].apply(textstat.linsear_write_formula)
-X_test["dale_chall"] = X_test["clean_text"].apply(textstat.dale_chall_readability_score)
-X_test["spache"] = X_test["clean_text"].apply(textstat.spache_readability)
-X_test["difficult_words"] = X_test["clean_text"].apply(textstat.difficult_words)
+def add_text_features(frame):
+    frame["clean_text"] = (
+        frame["original_text"]
+        .str.replace(r"[^\w\s]", "", regex=True)
+        .str.replace(r"\s+", " ", regex=True)
+    )
+    for col, metric in READABILITY_METRICS:
+        frame[col] = frame["clean_text"].apply(metric)
+    frame["char_count"] = frame["clean_text"].apply(len)
+    frame["word_count"] = frame["clean_text"].apply(lambda x: len(x.split()))
+    frame["word_density"] = frame["char_count"] / (frame["word_count"] + 1)
 
-X_train['char_count'] = X_train['clean_text'].apply(len)
-X_train['word_count'] = X_train['clean_text'].apply(lambda x: len(x.split()))
-X_train['word_density'] = X_train['char_count'] / (X_train['word_count']+1)
 
-X_test['char_count'] = X_test['clean_text'].apply(len)
-X_test['word_count'] = X_test['clean_text'].apply(lambda x: len(x.split()))
-X_test['word_density'] = X_test['char_count'] / (X_test['word_count']+1)
+add_text_features(X_train)
+add_text_features(X_test)
 
 vectorizer = TfidfVectorizer()
 train_tfidf_vec = vectorizer.fit_transform(X_train["clean_text"])
@@ -122,14 +118,8 @@ with torch.no_grad():
 X_train["bert_preds"] = train_preds
 X_test["bert_preds"] = test_preds
 
-dale_chall = open("data/dale_chall.txt", "r")
-
-dc_words = []
-
-for word in dale_chall:
-  dc_words.append(word)
-
-dale_chall.close()
+with open("data/dale_chall.txt", "r") as dale_chall:
+    dc_words = list(dale_chall)
 
 def n_difficult_words(text):
     difficult_words = set([word for word in text.split() if word not in dc_words])
@@ -148,22 +138,6 @@ def aoa_max_avg(text):
 
 X_train["max_aoa"], X_train["avg_aoa"] = X_train["clean_text"].apply(aoa_max_avg)
 X_test["max_aoa"], X_test["avg_aoa"] = X_test["clean_text"].apply(aoa_max_avg)
-
-features = ["flesch",
-            "flesch_kincaid",
-            "gunning_fog",
-            "readability",
-            "coleman_liau",
-            "linsear_write",
-            "dale_chall",
-            "spache",
-            "char_count",
-            "word_count",
-            "nb_preds",
-            "bert_preds",
-            "n_difficult_words",
-            "max_aoa",
-            "avg_aoa"]
 
 clf = lgb.LGBMClassifier()
 clf.fit(X_train, y_train)
