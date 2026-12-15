@@ -1,24 +1,39 @@
-import pandas as pd
-import numpy as np
-from tqdm import tqdm
-import matplotlib.pyplot as plt
-import time
-import pyLDAvis.sklearn
-from pylab import bone, pcolor, colorbar, plot, show, rcParams, savefig
-from itertools import chain
-import pickle
-import spacy
-from collections import Iterable
 import ast
+import pickle
+import time
 
-from sklearn.model_selection import GridSearchCV
-from sklearn.cluster import AffinityPropagation, KMeans, DBSCAN, Birch, MiniBatchKMeans, OPTICS
-from sklearn.metrics import silhouette_score
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+import pyLDAvis.sklearn
+import spacy
+from sklearn.cluster import Birch, DBSCAN, MiniBatchKMeans
 from sklearn.decomposition import LatentDirichletAllocation
 from sklearn.feature_extraction.text import TfidfVectorizer
-from sklearn.manifold import TSNE
-
+from sklearn.metrics import silhouette_score
+from sklearn.model_selection import GridSearchCV
 from wordcloud import WordCloud
+
+
+def _vectorize_lda_features(input_df, tag_label):
+    l_start = time.time()
+    lda_model = pickle.load(open("outputs/lda_model.pkl", "rb"))
+    vectorizer = pickle.load(open("outputs/vectorizer.pkl", "rb"))
+    input_df = input_df[input_df[tag_label].str.len() > 0]
+    X_i = vectorizer.transform(input_df[tag_label])
+    print(X_i.shape)
+    print(lda_model.components_.shape)
+    X = X_i @ lda_model.components_.T
+    print(X.shape)
+    l_duration = time.time() - l_start
+    print('Vectorization: {:.2f} seconds'.format(l_duration), flush=True)
+    return input_df, X
+
+
+def _fit_in_batches(estimator, X, batch_size=1000):
+    for start in range(0, X.shape[0], batch_size):
+        estimator = estimator.partial_fit(X[start:start + batch_size, :])
+    return estimator
 
 def lemmatizer_alt(input):
     lemma_list = [token.lemma_ for token in input if token.is_stop == False and token.is_punct==False]
@@ -105,9 +120,6 @@ def plot_grid_search(cv_results, grid_param_1, grid_param_2, name_param_1, name_
     scores_mean = cv_results['mean_test_score']
     scores_mean = np.array(scores_mean).reshape(len(grid_param_2),len(grid_param_1))
 
-    scores_sd = cv_results['std_test_score']
-    scores_sd = np.array(scores_sd).reshape(len(grid_param_2),len(grid_param_1))
-
     _, ax = plt.subplots(1,1)
 
     for idx, val in enumerate(grid_param_2):
@@ -132,13 +144,6 @@ def tag_df(n_items):
     lda_model = pickle.load(open("outputs/lda_model.pkl", "rb"))
     data_vectorized = pickle.load(open("outputs/data_vectorized.pkl", "rb"))
     vectorizer = pickle.load(open("outputs/vectorizer.pkl", "rb"))
-    
-    threshold = 0 #Arbitrary, might change
-    n_topics = 10  # Change to best fit
-    
-
-    list_scores = []
-    list_words = []
 
     feature_names = np.array(vectorizer.get_feature_names())
     lda_components = lda_model.components_ #/ lda_model.components_.sum(axis=1)[:, np.newaxis] # normalization
@@ -177,22 +182,10 @@ def tag_df(n_items):
     wiki = wiki.join(return_df)
     return wiki
 def other_tags(input_df, tag_label, return_scores = None):
-    
     method = []
     method_scores = []
 
-    l_start = time.time()
-    lda_model = pickle.load(open("outputs/lda_model.pkl", "rb"))
-    vectorizer = pickle.load(open("outputs/vectorizer.pkl", "rb"))
-    input_df = input_df[input_df[tag_label].str.len()>0]
-    X_i = vectorizer.transform(input_df[tag_label])
-    print(X_i.shape)
-    print(lda_model.components_.shape)
-    X = X_i @ lda_model.components_.T
-    print(X.shape)
-    l_duration = time.time() - l_start
-    print('Vectorization: {:.2f} seconds'.format(l_duration), flush=True)
-    
+    input_df, X = _vectorize_lda_features(input_df, tag_label)
     
     l_start = time.time()
     lda_cluster = np.argmax(X, axis=1)
@@ -218,17 +211,8 @@ def other_tags(input_df, tag_label, return_scores = None):
     method.append('DBSCAN')
     method_scores.append(db_ss)
     
-    index_range = np.arange(0,X.shape[0],1000)
-    
     l_start = time.time()
-    brc = Birch(n_clusters=None)
-    for index,val in enumerate(index_range):
-        if index+1 >= len(index_range):
-            brc = brc.partial_fit(X[val:X.shape[0],:])
-        else:
-            brc = brc.partial_fit(X[val:index_range[index+1],:])
-
-    
+    brc = _fit_in_batches(Birch(n_clusters=None), X)
     l_duration = time.time() - l_start
     print('BIRCH fit: {:.2f} seconds'.format(l_duration), flush=True)
 
@@ -260,36 +244,19 @@ def other_tags(input_df, tag_label, return_scores = None):
     return return_scores
 
 def k_means_tags(input_df, tag_label, return_scores = None):
-    
     method = []
     method_scores = []
 
     interial_clusters = []
     intertia = []
-    
-    l_start = time.time()
-    lda_model = pickle.load(open("outputs/lda_model.pkl", "rb"))
-    vectorizer = pickle.load(open("outputs/vectorizer.pkl", "rb"))
-    input_df = input_df[input_df[tag_label].str.len()>0]
-    X_i = vectorizer.transform(input_df[tag_label])
-    print(X_i.shape)
-    print(lda_model.components_.shape)
-    X = X_i @ lda_model.components_.T
-    print(X.shape)
-    l_duration = time.time() - l_start
-    print('Vectorization: {:.2f} seconds'.format(l_duration), flush=True)
-    
-    index_range = np.arange(0,X.shape[0],1000)
+
+    input_df, X = _vectorize_lda_features(input_df, tag_label)
+
     cluster_range = [10,30,50,70,100,300,400,500,600,700,800,900,1000]
     
     for el in cluster_range:
-        kmeans = MiniBatchKMeans(n_clusters=el,random_state=0,batch_size=6)
         l_start = time.time()
-        for index,val in enumerate(index_range):
-            if index+1 >= len(index_range):
-                kmeans = kmeans.partial_fit(X[val:X.shape[0],:])
-            else:
-                kmeans = kmeans.partial_fit(X[val:index_range[index+1],:])
+        kmeans = _fit_in_batches(MiniBatchKMeans(n_clusters=el,random_state=0,batch_size=6), X)
         l_duration = time.time() - l_start
         print('Kmeans fit: {:.2f} seconds'.format(l_duration), flush=True)
 
@@ -348,28 +315,10 @@ def plot_kmeans_inertia(inertia_dict):
     return plt
 
 def tag_best_k_means(input_df, tag_label, num_clusters):
-    
-    l_start = time.time()
-    lda_model = pickle.load(open("outputs/lda_model.pkl", "rb"))
-    vectorizer = pickle.load(open("outputs/vectorizer.pkl", "rb"))
-    input_df = input_df[input_df[tag_label].str.len()>0]
-    X_i = vectorizer.transform(input_df[tag_label])
-    print(X_i.shape)
-    print(lda_model.components_.shape)
-    X = X_i @ lda_model.components_.T
-    print(X.shape)
-    l_duration = time.time() - l_start
-    print('Vectorization: {:.2f} seconds'.format(l_duration), flush=True)
-    
-    index_range = np.arange(0,X.shape[0],1000)
+    input_df, X = _vectorize_lda_features(input_df, tag_label)
 
-    kmeans = MiniBatchKMeans(n_clusters=num_clusters,random_state=0,batch_size=6)
     l_start = time.time()
-    for index,val in enumerate(index_range):
-        if index+1 >= len(index_range):
-            kmeans = kmeans.partial_fit(X[val:X.shape[0],:])
-        else:
-            kmeans = kmeans.partial_fit(X[val:index_range[index+1],:])
+    kmeans = _fit_in_batches(MiniBatchKMeans(n_clusters=num_clusters,random_state=0,batch_size=6), X)
     l_duration = time.time() - l_start
     print('Kmeans fit: {:.2f} seconds'.format(l_duration), flush=True)
 
@@ -386,7 +335,6 @@ def tag_best_k_means(input_df, tag_label, num_clusters):
 def gen_word_cloud(df, tag_col, cluster, cluster_col):
     text = df[df[cluster_col]==cluster][tag_col].str.cat(sep=' ') # Read the whole text.
 
-    wordcloud = WordCloud().generate(text)
     wordcloud = WordCloud(background_color="white", repeat=True).generate(text)
 
     plt.figure()
